@@ -712,6 +712,102 @@ Item {
                     }
                 }
 
+                Card { // Sunshine game streaming server: start / stop it here (MangoHud kept out, it crashes Sunshine)
+                    id: sunCard
+                    Layout.fillWidth: true
+                    implicitHeight: 46
+                    visible: !absCard.isLite
+                    property bool sunOn: false
+                    property bool busy: false
+                    function check() {
+                        sunCheck.running = false;
+                        sunCheck.running = true;
+                    }
+                    Component.onCompleted: sunCard.check()
+                    Connections {
+                        target: GlobalStates
+                        function onSidebarLeftOpenChanged() {
+                            if (GlobalStates.sidebarLeftOpen) sunCard.check();
+                        }
+                    }
+                    Timer { // keep the state right while the sidebar is open (it takes a second to start or stop)
+                        interval: 2500
+                        repeat: true
+                        running: GlobalStates.sidebarLeftOpen && sunCard.visible
+                        onTriggered: sunCard.check()
+                    }
+                    Process {
+                        id: sunCheck
+                        command: ["bash", "-c", "pgrep -x sunshine >/dev/null && echo on || echo off"]
+                        stdout: StdioCollector {
+                            id: sunCheckOut
+                            onStreamFinished: {
+                                sunCard.sunOn = sunCheckOut.text.trim() === "on";
+                                sunCard.busy = false;
+                            }
+                        }
+                    }
+                    RowLayout {
+                        anchors {
+                            fill: parent
+                            leftMargin: 12
+                            rightMargin: 10
+                        }
+                        spacing: 8
+                        MaterialSymbol {
+                            text: "stadia_controller"
+                            iconSize: 18
+                            color: sunCard.sunOn ? root.accent : root.textColor
+                        }
+                        NkText {
+                            Layout.fillWidth: true
+                            text: "Sunshine"
+                            font.pixelSize: 13
+                            elide: Text.ElideRight
+                        }
+                        Rectangle { // open the Sunshine web panel
+                            visible: sunCard.sunOn
+                            implicitWidth: panelText.implicitWidth + 16
+                            implicitHeight: 24
+                            radius: 12
+                            color: panelMouse.containsMouse ? Appearance.colors.colLayer1Hover : "transparent"
+                            border.width: 1
+                            border.color: ColorUtils.transparentize(root.textColor, 0.7)
+                            NkText {
+                                id: panelText
+                                anchors.centerIn: parent
+                                text: "Panel"
+                                font.pixelSize: 11
+                            }
+                            MouseArea {
+                                id: panelMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    Quickshell.execDetached(["xdg-open", "https://localhost:47990"]);
+                                    GlobalStates.sidebarLeftOpen = false;
+                                }
+                            }
+                        }
+                        NkText {
+                            text: sunCard.busy ? (sunCard.sunOn ? "Stopping..." : "Starting...") : (sunCard.sunOn ? "Running" : "Off")
+                            font.pixelSize: 11
+                            opacity: 0.65
+                        }
+                        StyledSwitch {
+                            checked: sunCard.sunOn
+                            onClicked: {
+                                sunCard.busy = true;
+                                Quickshell.execDetached(["bash", "-c", checked
+                                    ? 'pgrep -x sunshine >/dev/null || setsid env MANGOHUD=0 DISABLE_MANGOHUD=1 sunshine > "${XDG_CACHE_HOME:-$HOME/.cache}/sunshine.log" 2>&1 < /dev/null &'
+                                    : 'pkill -x sunshine']);
+                                checked = Qt.binding(() => sunCard.sunOn);
+                            }
+                        }
+                    }
+                }
+
                 Card { // Sunshine: use a virtual display for the next stream (was Super+Alt+V)
                     id: vdCard
                     Layout.fillWidth: true
