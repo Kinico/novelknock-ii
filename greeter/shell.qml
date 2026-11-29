@@ -106,6 +106,8 @@ ShellRoot {
     property bool fpMode: false      // a session is open with the reader listening
     property bool promptOpen: false  // PAM is waiting for a password
     property real fpStarted: 0
+    property bool fpBad: false
+    Timer { id: fpBadOff; interval: 900; onTriggered: root.fpBad = false }
     Process {
         running: !root.preview
         command: ["sh", "-c", "[ -e /usr/lib/security/pam_fprintd.so ] && grep -q pam_fprintd /etc/pam.d/greetd && echo yes"]
@@ -177,7 +179,6 @@ ShellRoot {
                     // the reader gave up (or there is none): now PAM wants the password
                     root.fpMode = false;
                     root.promptOpen = true;
-                    if (root.status.toLowerCase().includes("finger")) root.status = "";
                     // reader timed out with nothing typed: listen again
                     if (root.password.length === 0 && Date.now() - root.fpStarted > 5000) fpRestart.restart();
                 } else if (!root.sentPassword) {
@@ -190,7 +191,10 @@ ShellRoot {
                     root.busy = false;
                 }
             } else {
-                if (message.length > 0) root.status = message; // e.g. "Place your finger on the reader"
+                if (/finger|swipe|reader/i.test(message)) {
+                    // fingerprint messages: no text, the icon says it. A bad touch flashes it red.
+                    if (error || /fail|no match|not match|again/i.test(message)) { root.fpBad = true; fpBadOff.restart(); root.shake(); }
+                } else if (message.length > 0) root.status = message;
                 Greetd.respond("");
             }
         }
@@ -413,6 +417,18 @@ ShellRoot {
             NkPill {
                 id: mid
                 Item { implicitWidth: 4 }
+                // Fingerprint icon, like ii's lock screen: shows while the reader is listening
+                NkIcon {
+                    visible: root.fpMode
+                    Layout.leftMargin: 6
+                    Layout.rightMargin: 2
+                    Layout.alignment: Qt.AlignVCenter
+                    text: "fingerprint"
+                    font.pixelSize: 34
+                    font.variableAxes: ({ "FILL": 1 })
+                    color: root.fpBad ? root.error : root.onSurfaceVariant
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                }
                 Rectangle {
                     implicitWidth: 300
                     implicitHeight: 44
