@@ -299,62 +299,31 @@ ShellRoot {
             else { root.password = ""; root.failed = false; }
         }
 
-        // Wallpaper, blurred and dimmed like the lock screen
+        // Wallpaper, sharp like ii's lock screen (no blur, no clock)
         Image {
             id: wall
             anchors.fill: parent
             source: "file://" + root.dir + "/background"
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            visible: false
-            sourceSize.width: 1920
-        }
-        FastBlur {
-            anchors.fill: parent
-            source: wall
-            radius: 48
-            visible: wall.status === Image.Ready
-        }
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, wall.status === Image.Ready ? 0.25 : 1)
+            sourceSize.width: 2560
         }
 
-        // Clock and date
-        Column {
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: -80
-            spacing: -6
-            Text {
-                id: clock
-                anchors.horizontalCenter: parent.horizontalCenter
-                font.family: root.fontTitle
-                font.pixelSize: 112
-                font.weight: Font.DemiBold
-                color: root.onSurface
-                text: Qt.formatTime(clockTick.now, "hh:mm")
-                layer.enabled: true
-                layer.effect: DropShadow { radius: 16; samples: 25; color: Qt.rgba(0, 0, 0, 0.35) }
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                font.family: root.fontMain
-                font.pixelSize: 22
-                color: root.onSurface
-                opacity: 0.9
-                text: Qt.formatDate(clockTick.now, "dddd, MMMM d")
-                layer.enabled: true
-                layer.effect: DropShadow { radius: 12; samples: 17; color: Qt.rgba(0, 0, 0, 0.35) }
-            }
-        }
-        Timer {
-            id: clockTick
-            property date now: new Date()
-            interval: 1000
-            repeat: true
+        // Battery (laptops only), shown in the right toolbar like ii
+        property int batPct: -1
+        property bool batCharging: false
+        Process {
+            id: batProc
             running: true
-            onTriggered: now = new Date()
+            command: ["sh", "-c", "for b in /sys/class/power_supply/BAT*; do [ -e \"$b/capacity\" ] && echo \"$(cat $b/capacity) $(cat $b/status)\" && break; done"]
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    const p = text.trim().split(" ");
+                    if (p.length >= 2) { view.batPct = parseInt(p[0]); view.batCharging = p[1] === "Charging" || p[1] === "Full"; }
+                }
+            }
         }
+        Timer { interval: 30000; repeat: true; running: true; onTriggered: batProc.running = true }
 
         // Status line above the toolbars (fingerprint prompts, errors, preview note)
         NkLabel {
@@ -534,6 +503,25 @@ ShellRoot {
             // Right: sleep, power, restart
             NkPill {
                 Item { implicitWidth: 2 }
+                Row {
+                    visible: view.batPct >= 0
+                    Layout.leftMargin: 10
+                    Layout.rightMargin: 6
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 4
+                    NkIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: view.batCharging ? "bolt" : "battery_android_full"
+                        font.variableAxes: ({ "FILL": 1 })
+                        color: view.batPct <= 20 && !view.batCharging ? root.error : root.onSurfaceVariant
+                    }
+                    NkLabel {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: view.batPct
+                        font.pixelSize: 15
+                        color: view.batPct <= 20 && !view.batCharging ? root.error : root.onSurfaceVariant
+                    }
+                }
                 NkRoundButton { icon: "dark_mode"; onClicked: Quickshell.execDetached(["systemctl", "suspend"]) }
                 NkRoundButton { icon: "power_settings_new"; onClicked: Quickshell.execDetached(["systemctl", "poweroff"]) }
                 NkRoundButton { icon: "restart_alt"; onClicked: Quickshell.execDetached(["systemctl", "reboot"]) }
