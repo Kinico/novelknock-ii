@@ -31,6 +31,8 @@ ShellRoot {
     readonly property color onSurfaceVariant: col("on_surface_variant", "#cac4d0")
     readonly property color primary: col("primary", "#d0bcff")
     readonly property color onPrimary: col("on_primary", "#381e72")
+    readonly property color secondary: col("secondary", "#ccc2dc")
+    readonly property color tertiary: col("tertiary", "#efb8c8")
     readonly property color secondaryContainer: col("secondary_container", "#4a4458")
     readonly property color error: col("error", "#f2b8b5")
     readonly property string fontMain: fonts.main ?? "Rubik"
@@ -98,6 +100,46 @@ ShellRoot {
     property bool sentPassword: false
     signal shake()
 
+    // Fingerprint: the reader listens as soon as the screen shows (laptop). Typing a password and
+    // pressing Enter still works: it drops a flag file so PAM skips the reader and asks for the password.
+    property bool hasFp: false
+    property bool fpMode: false      // a session is open with the reader listening
+    property bool promptOpen: false  // PAM is waiting for a password
+    property real fpStarted: 0
+    Process {
+        running: !root.preview
+        command: ["sh", "-c", "[ -e /usr/lib/security/pam_fprintd.so ] && grep -q pam_fprintd /etc/pam.d/greetd && echo yes"]
+        stdout: StdioCollector {
+            onStreamFinished: { root.hasFp = text.trim() === "yes"; fpRestart.restart(); }
+        }
+    }
+    onUserChanged: fpRestart.restart()
+    Timer { id: fpRestart; interval: 400; onTriggered: root.startFp() }
+    function startFp() {
+        if (root.preview || !root.hasFp || root.user === "" || root.busy) return;
+        if (root.fpMode || root.promptOpen) {
+            Greetd.cancelSession();
+            root.fpMode = false;
+            root.promptOpen = false;
+            fpRestart.restart();
+            return;
+        }
+        root.fpMode = true;
+        root.sentPassword = false;
+        root.fpStarted = Date.now();
+        Greetd.createSession(root.user);
+    }
+    Process {
+        id: pwFlag
+        command: ["touch", "/var/lib/nk-greeter/pw-mode"]
+        onExited: pwStart.restart()
+    }
+    Timer {
+        id: pwStart
+        interval: 300
+        onTriggered: { root.sentPassword = false; Greetd.createSession(root.user); }
+    }
+
     function login() {
         if (root.busy || root.user === "") return;
         root.failed = false;
@@ -107,9 +149,19 @@ ShellRoot {
             return;
         }
         root.busy = true;
-        root.sentPassword = false;
         root.status = "";
-        Greetd.createSession(root.user);
+        if (root.promptOpen) {            // PAM is already asking for the password
+            root.promptOpen = false;
+            root.sentPassword = true;
+            Greetd.respond(root.password);
+        } else if (root.fpMode) {         // reader is listening: switch to password
+            root.fpMode = false;
+            Greetd.cancelSession();
+            pwFlag.running = true;
+        } else {
+            root.sentPassword = false;
+            Greetd.createSession(root.user);
+        }
     }
     Timer {
         id: previewQuit
@@ -121,7 +173,14 @@ ShellRoot {
         target: Greetd
         function onAuthMessage(message, error, responseRequired, echoResponse) {
             if (responseRequired) {
-                if (!root.sentPassword) {
+                if (root.fpMode) {
+                    // the reader gave up (or there is none): now PAM wants the password
+                    root.fpMode = false;
+                    root.promptOpen = true;
+                    if (root.status.toLowerCase().includes("finger")) root.status = "";
+                    // reader timed out with nothing typed: listen again
+                    if (root.password.length === 0 && Date.now() - root.fpStarted > 5000) fpRestart.restart();
+                } else if (!root.sentPassword) {
                     root.sentPassword = true;
                     Greetd.respond(root.password);
                 } else {
@@ -137,15 +196,21 @@ ShellRoot {
         }
         function onAuthFailure(message) {
             root.busy = false;
+            root.fpMode = false;
+            root.promptOpen = false;
             root.failed = true;
             root.password = "";
             root.status = "";
             root.shake();
+            fpRestart.restart();
         }
         function onError(error) {
             root.busy = false;
+            root.fpMode = false;
+            root.promptOpen = false;
             root.status = String(error);
             Greetd.cancelSession();
+            fpRestart.restart();
         }
         function onReadyToLaunch() {
             root.status = `Starting ${root.session.name}...`;
@@ -417,7 +482,8 @@ ShellRoot {
                                             MaterialShape.Shape.Pentagon
                                         ]
                                         shape: charShapes[charItem.index % charShapes.length]
-                                        color: root.primary
+                                        readonly property var charColors: [root.primary, root.secondary, root.tertiary]
+                                        color: charColors[charItem.index % charColors.length]
                                         implicitSize: 0
                                         opacity: 0
                                         scale: 0.5
@@ -427,7 +493,6 @@ ShellRoot {
                                             NumberAnimation { target: shape; property: "opacity"; to: 1; duration: 60 }
                                             NumberAnimation { target: shape; property: "scale"; to: 1; duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.42, 1.67, 0.21, 0.90, 1, 1] }
                                             NumberAnimation { target: shape; property: "implicitSize"; to: 18; duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.42, 1.67, 0.21, 0.90, 1, 1] }
-                                            ColorAnimation { target: shape; property: "color"; from: root.primary; to: root.onSurface; duration: 1000 }
                                         }
                                     }
                                 }

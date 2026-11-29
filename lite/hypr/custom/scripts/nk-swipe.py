@@ -5,7 +5,7 @@
 # Needs: libinput (CachyOS has it) and your user in the "input" group (the installer does that).
 import json, os, re, subprocess, sys, time
 
-THRESHOLD = 40.0   # how far you swipe sideways before it switches (bigger = longer swipe)
+THRESHOLD = float(os.environ.get("NK_SWIPE_THRESHOLD", "120"))   # how far you swipe sideways before it switches (bigger = longer swipe)
 INVERT = os.environ.get("NK_SWIPE_INVERT", "0") == "1"   # flip the direction if it feels backwards
 
 pat = re.compile(r"POINTER_SCROLL_FINGER.*?vert\s+(-?[\d.]+)/[^\s]*\s+horiz\s+(-?[\d.]+)/")
@@ -48,7 +48,7 @@ def run():
         total_h += h
         total_v += abs(v)
         # one switch per swipe, and only for mostly-sideways swipes
-        if not fired and abs(total_h) >= THRESHOLD and abs(total_h) > 2 * total_v:
+        if not fired and abs(total_h) >= THRESHOLD and abs(total_h) > 3 * total_v:
             step = 1 if total_h > 0 else -1
             switch(-step if INVERT else step)
             fired = True

@@ -87,8 +87,18 @@ EOF
 
 # unlock your keyring with the login password (no keyring popup after logging in)
 P=/etc/pam.d/greetd
+
+# Fingerprint (only if this machine has fprintd). Never touches sudo, only the greetd login.
+if [ -e /usr/lib/security/pam_fprintd.so ] && [ -f "$P" ] && ! grep -q pam_fprintd "$P"; then
+    say "Adding fingerprint to the login screen"
+    sudo mkdir -p /usr/local/lib/nk-greeter
+    printf '#!/bin/sh\n# greeter asked for password login: skip the reader once\nf=/var/lib/nk-greeter/pw-mode\n[ -e "$f" ] || exit 1\nrm -f "$f"\nexit 0\n' | sudo tee /usr/local/lib/nk-greeter/fp-skip >/dev/null
+    sudo chmod 755 /usr/local/lib/nk-greeter/fp-skip
+    [ -f "$P.nk-backup" ] || sudo cp "$P" "$P.nk-backup"
+    sudo sed -i '0,/^auth.*include/s//auth       [success=1 default=ignore] pam_exec.so quiet \/usr\/local\/lib\/nk-greeter\/fp-skip\nauth       sufficient   pam_fprintd.so\n&/' "$P"
+fi
 if [ -f "$P" ] && ! grep -q pam_gnome_keyring "$P"; then
-    sudo cp "$P" "$P.nk-backup"
+    [ -f "$P.nk-backup" ] || sudo cp "$P" "$P.nk-backup"
     sudo sed -i '/^auth.*include/a auth       optional     pam_gnome_keyring.so' "$P"
     echo "session    optional     pam_gnome_keyring.so auto_start" | sudo tee -a "$P" >/dev/null
 fi
