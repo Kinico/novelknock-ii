@@ -35,6 +35,16 @@ sudo mkdir -p "$G"
 sudo cp "$REPO/greeter/shell.qml" "$G/shell.qml"
 echo "$ME" | sudo tee "$G/user" >/dev/null
 
+# ii's Material shapes (the colorful password characters), copied from your ii config
+SH="$CFG/quickshell/ii/modules/common/widgets"
+if [ -d "$SH/shapes" ] && [ -f "$SH/MaterialShape.qml" ]; then
+    sudo rm -rf "$G/shapes"
+    sudo cp -r "$SH/shapes" "$G/shapes"
+    sed 's|^import qs.modules.common.widgets.shapes$|import "shapes"|' "$SH/MaterialShape.qml" | sudo tee "$G/MaterialShape.qml" >/dev/null
+else
+    echo "Could not find ii's shape files in $SH, the login screen needs them for the password shapes." >&2
+fi
+
 # your rice colors and fonts, so it matches the lock screen
 colors="${XDG_STATE_HOME:-$HOME/.local/state}/quickshell/user/generated/colors.json"
 [ -f "$colors" ] && sudo cp "$colors" "$G/colors.json"

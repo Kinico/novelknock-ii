@@ -364,9 +364,10 @@ ShellRoot {
                         text: root.password
                         onTextChanged: root.password = text
                         onAccepted: root.login()
-                        placeholderText: root.failed ? "Incorrect password" : "Enter password"
-                        placeholderTextColor: root.failed ? root.error : root.onSurfaceVariant
-                        color: root.onSurface
+                        color: "transparent" // the colorful shapes below are drawn instead of dots
+                        selectionColor: "transparent"
+                        selectedTextColor: "transparent"
+                        cursorVisible: false
                         font.family: root.fontMain
                         font.pixelSize: 15
                         verticalAlignment: TextInput.AlignVCenter
@@ -378,6 +379,67 @@ ShellRoot {
                                 if (field.text !== root.password) field.text = root.password;
                             }
                         }
+                    }
+                    // ii's colorful password shapes: one Material shape per character, popping in
+                    Flickable {
+                        id: shapesView
+                        anchors {
+                            fill: parent
+                            leftMargin: 16
+                            rightMargin: 16
+                        }
+                        clip: true
+                        interactive: false
+                        contentWidth: shapesRow.implicitWidth
+                        contentX: Math.max(contentWidth - width, 0)
+                        Behavior on contentX { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                        Row {
+                            id: shapesRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            Repeater {
+                                model: root.password.length
+                                delegate: Item {
+                                    id: charItem
+                                    required property int index
+                                    width: 20
+                                    height: 20
+                                    MaterialShape {
+                                        id: shape
+                                        anchors.centerIn: parent
+                                        readonly property var charShapes: [
+                                            MaterialShape.Shape.Clover4Leaf,
+                                            MaterialShape.Shape.Arrow,
+                                            MaterialShape.Shape.Pill,
+                                            MaterialShape.Shape.SoftBurst,
+                                            MaterialShape.Shape.Diamond,
+                                            MaterialShape.Shape.ClamShell,
+                                            MaterialShape.Shape.Pentagon
+                                        ]
+                                        shape: charShapes[charItem.index % charShapes.length]
+                                        color: root.primary
+                                        implicitSize: 0
+                                        opacity: 0
+                                        scale: 0.5
+                                        Component.onCompleted: appear.start()
+                                        ParallelAnimation {
+                                            id: appear
+                                            NumberAnimation { target: shape; property: "opacity"; to: 1; duration: 60 }
+                                            NumberAnimation { target: shape; property: "scale"; to: 1; duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.42, 1.67, 0.21, 0.90, 1, 1] }
+                                            NumberAnimation { target: shape; property: "implicitSize"; to: 18; duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.42, 1.67, 0.21, 0.90, 1, 1] }
+                                            ColorAnimation { target: shape; property: "color"; from: root.primary; to: root.onSurface; duration: 1000 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    NkLabel { // placeholder ("Enter password" / "Incorrect password")
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 18
+                        visible: root.password.length === 0
+                        text: root.failed ? "Incorrect password" : "Enter password"
+                        color: root.failed ? root.error : root.onSurfaceVariant
+                        font.pixelSize: 15
                     }
                 }
                 NkRoundButton {
