@@ -81,7 +81,7 @@ sudo tee /etc/greetd/config.toml >/dev/null <<EOF
 vt = 1
 
 [default_session]
-command = "env HOME=$GH XDG_CACHE_HOME=$GH/cache XDG_STATE_HOME=$GH/state cage -s -m last -- qs -p $G/shell.qml"
+command = "env QT_WAYLAND_DISABLE_WINDOWDECORATION=1 HOME=$GH XDG_CACHE_HOME=$GH/cache XDG_STATE_HOME=$GH/state cage -s -m last -- qs -p $G/shell.qml"
 user = "greeter"
 EOF
 

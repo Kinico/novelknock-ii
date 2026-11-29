@@ -1,5 +1,6 @@
 //@ pragma UseQApplication
 //@ pragma Env QS_NO_RELOAD_POPUP=1
+//@ pragma Env QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 // NovelKnock login screen: illogical-impulse's lock screen look, as a real login screen (greetd).
 // Runs before you log in, inside the small "cage" compositor, as the greeter user.
 // Preview it from your desktop (it will not log anyone in):  qs -p /etc/greetd/nk-greeter/shell.qml
