@@ -3,6 +3,8 @@
 #   bash greeter-setup.sh             install or update it, then asks before switching from SDDM
 #   bash greeter-setup.sh --preview   show it on your desktop first (does not log anyone in, Esc closes)
 #   bash greeter-setup.sh --off       go back to the SDDM login screen
+#   bash greeter-setup.sh --only HDMI-A-1   show the login box on that monitor only (others show the wallpaper)
+#   bash greeter-setup.sh --all-monitors    undo --only
 # If it ever fails at boot: press Ctrl+Alt+F3, log in, run: bash ~/Documents/novelknock-ii/greeter-setup.sh --off
 cd "$(dirname "$0")" || exit 1
 REPO="$(pwd)"
@@ -27,12 +29,25 @@ case "$1" in
         ;;
 esac
 
+ONLY=""
+[ -f "$G/only" ] && ONLY="$(cat "$G/only")"
+case "$1" in
+    --only) ONLY="$2"; [ -n "$ONLY" ] || { echo "usage: bash greeter-setup.sh --only HDMI-A-1"; exit 1; } ;;
+    --all-monitors) ONLY="" ;;
+esac
+
 say "Installing greetd and cage"
 sudo pacman -S --needed --noconfirm greetd cage || exit 1
+if [ -n "$ONLY" ]; then
+    say "Installing sway (used to show the login screen on $ONLY only)"
+    sudo pacman -S --needed --noconfirm sway swaybg || exit 1
+fi
 
 say "Copying the login screen"
 sudo mkdir -p "$G"
 sudo cp "$REPO/greeter/shell.qml" "$G/shell.qml"
+sudo install -m 755 "$REPO/greeter/start-sway.sh" "$G/start-sway.sh"
+if [ -n "$ONLY" ]; then echo "$ONLY" | sudo tee "$G/only" >/dev/null; else sudo rm -f "$G/only"; fi
 echo "$ME" | sudo tee "$G/user" >/dev/null
 
 # ii's Material shapes (the colorful password characters), copied from your ii config
@@ -75,13 +90,19 @@ sudo install -d -o greeter -g greeter "$GH" "$GH/cache" "$GH/state" 2>/dev/null 
 }
 
 say "Configuring greetd"
+if [ -n "$ONLY" ]; then
+    LAUNCH="$G/start-sway.sh"
+    echo "Login screen will show on $ONLY only"
+else
+    LAUNCH="cage -s -m last -- qs -p $G/shell.qml"
+fi
 [ -f /etc/greetd/config.toml ] && [ ! -f /etc/greetd/config.toml.nk-backup ] && sudo cp /etc/greetd/config.toml /etc/greetd/config.toml.nk-backup
 sudo tee /etc/greetd/config.toml >/dev/null <<EOF
 [terminal]
 vt = 1
 
 [default_session]
-command = "env QT_WAYLAND_DISABLE_WINDOWDECORATION=1 HOME=$GH XDG_CACHE_HOME=$GH/cache XDG_STATE_HOME=$GH/state cage -s -m last -- qs -p $G/shell.qml"
+command = "env QT_WAYLAND_DISABLE_WINDOWDECORATION=1 HOME=$GH XDG_CACHE_HOME=$GH/cache XDG_STATE_HOME=$GH/state $LAUNCH"
 user = "greeter"
 EOF
 

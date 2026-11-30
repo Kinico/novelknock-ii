@@ -64,3 +64,10 @@ hl.config({
 -- NovelKnock Quickshell: blur behind the bar, sidebars and bottom music sheet
 hl.layer_rule({ match = { namespace = "quickshell:(bar|sidebarLeft|sidebarRight|mediaControls)" }, blur = true })
 hl.layer_rule({ match = { namespace = "quickshell:(bar|sidebarLeft|sidebarRight|mediaControls)" }, ignore_alpha = 0.2 })
+
+-- Steam Big Picture: always fullscreen, and Steam can't drop out of it after a game closes
+hl.window_rule({
+    match = { class = "^(steam)$", title = "^(Steam Big Picture Mode)$" },
+    fullscreen = true,
+    suppress_event = "unfullscreen maximize",
+})
